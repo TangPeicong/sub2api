@@ -87,6 +87,10 @@ func serviceTierCostMultiplier(serviceTier string) float64 {
 	}
 }
 
+func pricePtr(v float64) *float64 {
+	return &v
+}
+
 // UsageTokens 使用的token数量
 type UsageTokens struct {
 	InputTokens           int
@@ -108,6 +112,41 @@ type CostBreakdown struct {
 	TotalCost         float64
 	ActualCost        float64 // 应用倍率后的实际费用
 	BillingMode       string  // 计费模式（"token"/"per_request"/"image"），由 CalculateCostUnified 填充
+}
+
+// PriceQuote 描述一种服务档位下的单位报价。
+//
+// Token 模式字段单位均为 USD / token；per_request 与 image 模式的
+// PerRequestPrice 单位为 USD / 次。字段为 nil 表示没有可展示报价。
+type PriceQuote struct {
+	InputPrice        *float64 `json:"input_price,omitempty"`
+	OutputPrice       *float64 `json:"output_price,omitempty"`
+	CacheWritePrice   *float64 `json:"cache_write_price,omitempty"`
+	CacheWrite5mPrice *float64 `json:"cache_write_5m_price,omitempty"`
+	CacheWrite1hPrice *float64 `json:"cache_write_1h_price,omitempty"`
+	CacheReadPrice    *float64 `json:"cache_read_price,omitempty"`
+	ImageOutputPrice  *float64 `json:"image_output_price,omitempty"`
+	PerRequestPrice   *float64 `json:"per_request_price,omitempty"`
+}
+
+// PricingIntervalQuote 描述一个上下文区间或按次层级的实际报价。
+type PricingIntervalQuote struct {
+	MinTokens int         `json:"min_tokens"`
+	MaxTokens *int        `json:"max_tokens"`
+	TierLabel string      `json:"tier_label,omitempty"`
+	Standard  PriceQuote  `json:"standard"`
+	Fast      *PriceQuote `json:"fast,omitempty"`
+}
+
+// ResolvedPricingQuote 是用于只读展示的统一报价描述。
+type ResolvedPricingQuote struct {
+	BillingMode            BillingMode            `json:"billing_mode"`
+	Source                 string                 `json:"source"`
+	Standard               PriceQuote             `json:"standard"`
+	Fast                   *PriceQuote            `json:"fast,omitempty"`
+	FastSupported          bool                   `json:"fast_supported"`
+	SupportsCacheBreakdown bool                   `json:"supports_cache_breakdown"`
+	Intervals              []PricingIntervalQuote `json:"intervals,omitempty"`
 }
 
 // BillingService 计费服务
@@ -444,6 +483,164 @@ func (s *BillingService) CalculateCostUnified(input CostInput) (*CostBreakdown, 
 		}
 	}
 	return breakdown, err
+}
+
+// DescribeResolvedPricing 返回与 CalculateCostUnified 同口径的只读报价描述。
+func (s *BillingService) DescribeResolvedPricing(model string, resolved *ResolvedPricing, rateMultiplier float64) *ResolvedPricingQuote {
+	if resolved == nil {
+		return nil
+	}
+	if rateMultiplier < 0 {
+		rateMultiplier = 0
+	}
+
+	out := &ResolvedPricingQuote{
+		BillingMode:            resolved.Mode,
+		Source:                 resolved.Source,
+		SupportsCacheBreakdown: resolved.SupportsCacheBreakdown,
+	}
+	if out.BillingMode == "" {
+		out.BillingMode = BillingModeToken
+	}
+
+	switch out.BillingMode {
+	case BillingModePerRequest, BillingModeImage:
+		s.describeRequestPricing(resolved, rateMultiplier, out)
+	default:
+		s.describeTokenPricing(model, resolved, rateMultiplier, out)
+	}
+	return out
+}
+
+func (s *BillingService) describeTokenPricing(model string, resolved *ResolvedPricing, rateMultiplier float64, out *ResolvedPricingQuote) {
+	if len(resolved.Intervals) > 0 {
+		out.Intervals = make([]PricingIntervalQuote, 0, len(resolved.Intervals))
+		for i := range resolved.Intervals {
+			iv := resolved.Intervals[i]
+			pricing := intervalToModelPricing(&iv, resolved.SupportsCacheBreakdown)
+			pricing = s.applyModelSpecificPricingPolicy(model, pricing)
+			standard := s.quoteTokenPricing(pricing, rateMultiplier, "")
+			fast, ok := s.fastQuoteTokenPricing(pricing, rateMultiplier)
+			out.FastSupported = out.FastSupported || ok
+			intervalQuote := PricingIntervalQuote{
+				MinTokens: iv.MinTokens,
+				MaxTokens: iv.MaxTokens,
+				TierLabel: iv.TierLabel,
+				Standard:  standard,
+			}
+			if ok {
+				intervalQuote.Fast = &fast
+			}
+			out.Intervals = append(out.Intervals, intervalQuote)
+		}
+		return
+	}
+
+	pricing := s.applyModelSpecificPricingPolicy(model, resolved.BasePricing)
+	out.Standard = s.quoteTokenPricing(pricing, rateMultiplier, "")
+	if fast, ok := s.fastQuoteTokenPricing(pricing, rateMultiplier); ok {
+		out.Fast = &fast
+		out.FastSupported = true
+	}
+}
+
+func (s *BillingService) describeRequestPricing(resolved *ResolvedPricing, rateMultiplier float64, out *ResolvedPricingQuote) {
+	if resolved.DefaultPerRequestPrice > 0 {
+		out.Standard.PerRequestPrice = pricePtr(resolved.DefaultPerRequestPrice * rateMultiplier)
+	}
+	if len(resolved.RequestTiers) == 0 {
+		return
+	}
+	out.Intervals = make([]PricingIntervalQuote, 0, len(resolved.RequestTiers))
+	for i := range resolved.RequestTiers {
+		iv := resolved.RequestTiers[i]
+		standard := PriceQuote{}
+		if iv.PerRequestPrice != nil {
+			standard.PerRequestPrice = pricePtr(*iv.PerRequestPrice * rateMultiplier)
+		}
+		intervalQuote := PricingIntervalQuote{
+			MinTokens: iv.MinTokens,
+			MaxTokens: iv.MaxTokens,
+			TierLabel: iv.TierLabel,
+			Standard:  standard,
+		}
+		out.Intervals = append(out.Intervals, intervalQuote)
+	}
+}
+
+func (s *BillingService) fastQuoteTokenPricing(pricing *ModelPricing, rateMultiplier float64) (PriceQuote, bool) {
+	if pricing == nil {
+		return PriceQuote{}, false
+	}
+	if usePriorityServiceTierPricing("priority", pricing) {
+		return s.quoteTokenPricing(pricing, rateMultiplier, "priority"), true
+	}
+	if hasAnyTokenUnitPrice(pricing) {
+		return s.quoteTokenPricing(pricing, rateMultiplier, "priority"), true
+	}
+	return PriceQuote{}, false
+}
+
+func (s *BillingService) quoteTokenPricing(pricing *ModelPricing, rateMultiplier float64, serviceTier string) PriceQuote {
+	if pricing == nil {
+		return PriceQuote{}
+	}
+
+	inputPrice := pricing.InputPricePerToken
+	outputPrice := pricing.OutputPricePerToken
+	cacheReadPrice := pricing.CacheReadPricePerToken
+	tierMultiplier := 1.0
+	if usePriorityServiceTierPricing(serviceTier, pricing) {
+		if pricing.InputPricePerTokenPriority > 0 {
+			inputPrice = pricing.InputPricePerTokenPriority
+		}
+		if pricing.OutputPricePerTokenPriority > 0 {
+			outputPrice = pricing.OutputPricePerTokenPriority
+		}
+		if pricing.CacheReadPricePerTokenPriority > 0 {
+			cacheReadPrice = pricing.CacheReadPricePerTokenPriority
+		}
+	} else {
+		tierMultiplier = serviceTierCostMultiplier(serviceTier)
+	}
+
+	multiplier := rateMultiplier * tierMultiplier
+	out := PriceQuote{}
+	if inputPrice > 0 {
+		out.InputPrice = pricePtr(inputPrice * multiplier)
+	}
+	if outputPrice > 0 {
+		out.OutputPrice = pricePtr(outputPrice * multiplier)
+	}
+	if pricing.CacheCreationPricePerToken > 0 {
+		out.CacheWritePrice = pricePtr(pricing.CacheCreationPricePerToken * multiplier)
+	}
+	if pricing.CacheCreation5mPrice > 0 {
+		out.CacheWrite5mPrice = pricePtr(pricing.CacheCreation5mPrice * multiplier)
+	}
+	if pricing.CacheCreation1hPrice > 0 {
+		out.CacheWrite1hPrice = pricePtr(pricing.CacheCreation1hPrice * multiplier)
+	}
+	if cacheReadPrice > 0 {
+		out.CacheReadPrice = pricePtr(cacheReadPrice * multiplier)
+	}
+	if pricing.ImageOutputPricePerToken > 0 {
+		out.ImageOutputPrice = pricePtr(pricing.ImageOutputPricePerToken * multiplier)
+	}
+	return out
+}
+
+func hasAnyTokenUnitPrice(pricing *ModelPricing) bool {
+	if pricing == nil {
+		return false
+	}
+	return pricing.InputPricePerToken > 0 ||
+		pricing.OutputPricePerToken > 0 ||
+		pricing.CacheCreationPricePerToken > 0 ||
+		pricing.CacheCreation5mPrice > 0 ||
+		pricing.CacheCreation1hPrice > 0 ||
+		pricing.CacheReadPricePerToken > 0 ||
+		pricing.ImageOutputPricePerToken > 0
 }
 
 // calculateTokenCost 按 token 区间计费

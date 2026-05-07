@@ -356,6 +356,7 @@ export default {
     groups: 'Groups',
     channels: 'Channels',
     availableChannels: 'Available Channels',
+    modelPrices: 'Model Pricing',
     subscriptions: 'Subscriptions',
     accounts: 'Accounts',
     proxies: 'Proxies',
@@ -985,6 +986,86 @@ export default {
       intervals: 'Tiered Pricing',
       unitPerMillion: '/ 1M tokens',
       unitPerRequest: '/ request'
+    }
+  },
+
+  // Model Pricing (user-facing)
+  modelPrices: {
+    title: 'Model Pricing',
+    description: 'View effective standard / fast prices for the models and groups you can use',
+    searchPlaceholder: 'Search models, channels, or groups...',
+    billingModel: 'Billing model: {model}',
+    noFast: 'Fast not supported',
+    noPrice: 'No price',
+    filters: {
+      allPlatforms: 'All platforms',
+      allGroups: 'All groups',
+      allBillingModes: 'All billing modes',
+      allCapabilities: 'All capabilities',
+      fastOnly: 'Fast only',
+      cacheOnly: 'Cache price only'
+    },
+    sort: {
+      model: 'Sort by model',
+      standardInputAsc: 'Standard input low to high',
+      standardInputDesc: 'Standard input high to low',
+      fastInputAsc: 'Fast input low to high',
+      fastInputDesc: 'Fast input high to low'
+    },
+    summary: {
+      models: '{count} models',
+      rows: '{count} price rows',
+      fast: '{count} fast-enabled rows'
+    },
+    columns: {
+      model: 'Model / Channel',
+      platform: 'Platform',
+      group: 'Group',
+      mode: 'Billing Mode',
+      standard: 'Standard',
+      fast: 'Fast',
+      extra: 'Extra'
+    },
+    billingModes: {
+      token: 'Per Token',
+      perRequest: 'Per Request',
+      image: 'Per Image'
+    },
+    priceLabels: {
+      input: 'Input',
+      output: 'Output',
+      cacheWrite: 'Cache Write',
+      cacheWrite5m: 'Cache Write 5m',
+      cacheWrite1h: 'Cache Write 1h',
+      cacheRead: 'Cache Read',
+      imageOutput: 'Image Output',
+      perRequest: 'Per Request'
+    },
+    units: {
+      perMillion: '/ 1M tokens',
+      perRequest: '/ request'
+    },
+    sources: {
+      channel: 'Channel',
+      litellm: 'LiteLLM',
+      fallback: 'Fallback'
+    },
+    badges: {
+      cache: 'Has cache price',
+      cacheBreakdown: '5m / 1h cache',
+      intervals: '{count} tiers'
+    },
+    intervals: {
+      title: 'Tier Prices',
+      upTo: '0 - {max} tokens',
+      from: '{min}+ tokens',
+      range: '{min} - {max} tokens',
+      standard: 'Standard {price}',
+      fast: 'Fast {price}'
+    },
+    empty: {
+      title: 'No model prices to show',
+      description: 'Make sure Available Channels is enabled and your account has accessible groups.'
     }
   },
 

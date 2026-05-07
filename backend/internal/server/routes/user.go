@@ -76,6 +76,12 @@ func RegisterUserRoutes(
 			channels.GET("/available", h.AvailableChannel.List)
 		}
 
+		// 用户模型报价（非管理员接口）
+		modelPrices := authenticated.Group("/model-prices")
+		{
+			modelPrices.GET("/available", h.ModelPricing.ListAvailable)
+		}
+
 		// 使用记录
 		usage := authenticated.Group("/usage")
 		{

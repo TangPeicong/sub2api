@@ -232,6 +232,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/model-prices',
+    name: 'UserModelPrices',
+    component: () => import('@/views/user/ModelPricesView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Model Pricing',
+      titleKey: 'modelPrices.title',
+      descriptionKey: 'modelPrices.description'
+    }
+  },
+  {
     path: '/profile',
     name: 'Profile',
     component: () => import('@/views/user/ProfileView.vue'),

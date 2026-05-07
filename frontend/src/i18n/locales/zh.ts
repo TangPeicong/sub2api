@@ -356,6 +356,7 @@ export default {
     groups: '分组管理',
     channels: '渠道管理',
     availableChannels: '可用渠道',
+    modelPrices: '模型报价',
     subscriptions: '订阅管理',
     accounts: '账号管理',
     proxies: 'IP管理',
@@ -989,6 +990,86 @@ export default {
       intervals: '阶梯定价',
       unitPerMillion: '/ 1M token',
       unitPerRequest: '/ 次'
+    }
+  },
+
+  // Model Pricing (user-facing)
+  modelPrices: {
+    title: '模型报价',
+    description: '查看您可用模型在各分组下的实际 standard / fast 计费价格',
+    searchPlaceholder: '搜索模型、渠道或分组...',
+    billingModel: '计费模型：{model}',
+    noFast: '不支持 Fast',
+    noPrice: '暂无报价',
+    filters: {
+      allPlatforms: '全部平台',
+      allGroups: '全部分组',
+      allBillingModes: '全部计费模式',
+      allCapabilities: '全部能力',
+      fastOnly: '仅 Fast',
+      cacheOnly: '仅缓存价'
+    },
+    sort: {
+      model: '按模型排序',
+      standardInputAsc: 'Standard 输入价从低到高',
+      standardInputDesc: 'Standard 输入价从高到低',
+      fastInputAsc: 'Fast 输入价从低到高',
+      fastInputDesc: 'Fast 输入价从高到低'
+    },
+    summary: {
+      models: '{count} 个模型',
+      rows: '{count} 条报价',
+      fast: '{count} 条支持 Fast'
+    },
+    columns: {
+      model: '模型 / 渠道',
+      platform: '平台',
+      group: '分组',
+      mode: '计费模式',
+      standard: 'Standard',
+      fast: 'Fast',
+      extra: '补充'
+    },
+    billingModes: {
+      token: '按 Token',
+      perRequest: '按次',
+      image: '按图片'
+    },
+    priceLabels: {
+      input: '输入',
+      output: '输出',
+      cacheWrite: '缓存写入',
+      cacheWrite5m: '缓存写入 5m',
+      cacheWrite1h: '缓存写入 1h',
+      cacheRead: '缓存读取',
+      imageOutput: '图片输出',
+      perRequest: '每次请求'
+    },
+    units: {
+      perMillion: '/ 1M token',
+      perRequest: '/ 次'
+    },
+    sources: {
+      channel: '渠道价',
+      litellm: 'LiteLLM',
+      fallback: '兜底价'
+    },
+    badges: {
+      cache: '含缓存价',
+      cacheBreakdown: '5m / 1h 缓存',
+      intervals: '{count} 个阶梯'
+    },
+    intervals: {
+      title: '区间价格',
+      upTo: '0 - {max} tokens',
+      from: '{min}+ tokens',
+      range: '{min} - {max} tokens',
+      standard: 'Standard {price}',
+      fast: 'Fast {price}'
+    },
+    empty: {
+      title: '暂无可显示的模型报价',
+      description: '请确认管理员已开启可用渠道，并且您的账户已拥有可访问分组。'
     }
   },
 

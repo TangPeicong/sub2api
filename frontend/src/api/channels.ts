@@ -43,6 +43,7 @@ export interface UserSupportedModelPricing {
 export interface UserSupportedModel {
   name: string
   platform: string
+  billing_model?: string
   pricing: UserSupportedModelPricing | null
 }
 
